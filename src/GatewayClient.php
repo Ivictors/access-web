@@ -6,12 +6,10 @@ final class GatewayClient
     private string $baseUrl;
     private string $token;
 
-    public function __construct()
+    public function __construct(string $token)
     {
         $this->baseUrl = rtrim(getenv('ACCESS_GATEWAY_BASE_URL') ?: 'http://127.0.0.1:8080', '/');
-        $this->token = (getenv('ACCESS_WEB_OIDC_ENABLED') === 'true')
-            ? (new OidcClient())->accessToken()
-            : (getenv('ACCESS_GATEWAY_ADMIN_TOKEN') ?: '');
+        $this->token = $token;
 
         $parts = parse_url($this->baseUrl);
         if ($this->token === '' || !is_array($parts) ||

@@ -25,5 +25,9 @@ jobs:
           docker run --rm access-web:ci php -l /var/www/html/src/OidcClient.php
       - name: Check login throttling
         run: docker run --rm -v "$PWD:/app:ro" -w /app access-web:ci php tests/LoginThrottleTest.php
+      - name: Check OIDC login and refresh
+        run: docker run --rm -v "$PWD:/app:ro" -w /app access-web:ci php tests/OidcClientTest.php
+      - name: Check OIDC callback and logout
+        run: docker run --rm -v "$PWD:/app:ro" -w /app access-web:ci php tests/OidcHttpFlowTest.php
       - name: Check HTTP login and session flow
         run: python3 tests/http_flow_test.py

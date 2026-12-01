@@ -22,8 +22,15 @@ if ($oidcEnabled && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $verifier = $_SESSION['oidc_verifier'] ?? null;
         unset($_SESSION['oidc_state'], $_SESSION['oidc_nonce'], $_SESSION['oidc_verifier']);
         if (!is_string($state) || !is_string($expectedState) ||
-            !hash_equals($expectedState, $state) || !is_string($code) ||
-            $code === '' || !is_string($nonce) || !is_string($verifier)) {
+            !hash_equals($expectedState, $state) || !is_string($nonce) || !is_string($verifier)) {
+            http_response_code(400);
+            $error = 'Resposta de login inválida.';
+        } elseif (isset($_GET['error'])) {
+            http_response_code(400);
+            $error = $_GET['error'] === 'access_denied'
+                ? 'Login cancelado no provedor de identidade.'
+                : 'O provedor de identidade não concluiu o login.';
+        } elseif (!is_string($code) || $code === '') {
             http_response_code(400);
             $error = 'Resposta de login inválida.';
         } else {
@@ -64,7 +71,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (($_POST['action'] ?? '') === 'logout' && $authenticated) {
         $logoutUrl = null;
         if ($oidcEnabled && is_string($_SESSION['oidc_id_token'] ?? null)) {
-            $logoutUrl = (new OidcClient())->logoutUrl($_SESSION['oidc_id_token']);
+            try {
+                $logoutUrl = (new OidcClient())->logoutUrl($_SESSION['oidc_id_token']);
+            } catch (RuntimeException $exception) {
+                $logoutUrl = null;
+            }
         }
         $_SESSION = [];
         session_destroy();
@@ -121,7 +132,10 @@ if ($authenticated && $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['devic
         $error = 'Informe um UUID de dispositivo válido.';
     } else {
         try {
-            $gateway = new GatewayClient();
+            $gatewayToken = $oidcEnabled
+                ? (new OidcClient())->accessToken()
+                : (getenv('ACCESS_GATEWAY_ADMIN_TOKEN') ?: '');
+            $gateway = new GatewayClient($gatewayToken);
             $deviceResult = $gateway->get('/devices/' . $deviceId);
             if ($deviceResult['status'] === 404) {
                 $error = 'Dispositivo não encontrado.';
