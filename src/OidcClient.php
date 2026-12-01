@@ -53,6 +53,7 @@ final class OidcClient
         $claims = $this->verifiedClaims(is_string($idToken) ? $idToken : '');
         $audience = $claims['aud'] ?? null;
         $audiences = is_string($audience) ? [$audience] : $audience;
+        $now = time();
         if (!is_array($claims) || !is_string($claims['nonce'] ?? null) ||
             !hash_equals($nonce, $claims['nonce']) ||
             ($claims['iss'] ?? '') !== $this->publicBase ||
@@ -61,7 +62,9 @@ final class OidcClient
             !in_array($this->clientId, $audiences, true) ||
             (count($audiences) > 1 && ($claims['azp'] ?? null) !== $this->clientId) ||
             (isset($claims['azp']) && $claims['azp'] !== $this->clientId) ||
-            !is_int($claims['exp'] ?? null) || $claims['exp'] <= time() ||
+            !is_int($claims['exp'] ?? null) || $claims['exp'] <= $now ||
+            !is_int($claims['iat'] ?? null) || $claims['iat'] > $now + 60 ||
+            (array_key_exists('nbf', $claims) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + 60)) ||
             !is_string($claims['sub'] ?? null) || $claims['sub'] === '') {
             throw new RuntimeException('Resposta OIDC inválida.');
         }

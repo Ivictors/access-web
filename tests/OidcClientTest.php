@@ -78,7 +78,7 @@ $fixture = [
     'refresh' => ['access_token' => 'refreshed-access', 'expires_in' => 3600],
 ];
 $claims = ['iss' => $base, 'aud' => 'access-web', 'sub' => 'test-user',
-    'nonce' => 'test-nonce', 'exp' => time() + 3600];
+    'nonce' => 'test-nonce', 'exp' => time() + 3600, 'iat' => time()];
 $_SESSION = [];
 
 try {
@@ -102,6 +102,24 @@ try {
     checkOidc($client->accessToken() === 'first-access' && !isset($_SESSION['oidc_refresh_token']),
         'String audience or optional refresh token failed');
     checkOidc(count(file($certsLog)) === 1, 'JWKS was not fetched');
+
+    foreach ([
+        'expired token' => ['exp' => time() - 1],
+        'future issuance' => ['iat' => time() + 3600],
+        'future validity' => ['nbf' => time() + 3600],
+        'invalid validity type' => ['nbf' => null],
+        'missing issuance' => ['iat' => null],
+    ] as $case => $changes) {
+        $invalidClaims = array_replace($claims, $changes);
+        if (array_key_exists('iat', $changes) && $changes['iat'] === null) {
+            unset($invalidClaims['iat']);
+        }
+        $fixture['authorization']['id_token'] = signedToken($invalidClaims, $key);
+        writeFixture($fixturePath, $fixture);
+        rejectsOidc(fn () => $client->complete('code', 'test-nonce', 'verifier'),
+            $case . ' was accepted');
+    }
+    $fixture['authorization']['id_token'] = signedToken($claims, $key);
 
     $claims['aud'] = ['other-api', 'access-web'];
     $claims['azp'] = 'access-web';
