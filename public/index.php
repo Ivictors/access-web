@@ -47,6 +47,10 @@ if ($oidcEnabled && $_SERVER['REQUEST_METHOD'] === 'GET') {
                 $error = 'Não foi possível concluir o login.';
             }
         }
+        header('Content-Type: text/html; charset=UTF-8');
+        echo '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Login</title>' .
+            '<body><main><p>' . escape($error) . '</p><a href="/">Voltar ao início</a></main></body></html>';
+        exit;
     } elseif (isset($_GET['login']) && !$authenticated) {
         try {
             $state = bin2hex(random_bytes(32));
@@ -72,7 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $logoutUrl = null;
         if ($oidcEnabled && is_string($_SESSION['oidc_id_token'] ?? null)) {
             try {
-                $logoutUrl = (new OidcClient())->logoutUrl($_SESSION['oidc_id_token']);
+                $oidc = new OidcClient();
+                $candidate = $oidc->logoutUrl($_SESSION['oidc_id_token']);
+                $logoutUrl = $oidc->isTrustedLogoutUrl($candidate) ? $candidate : null;
             } catch (RuntimeException $exception) {
                 $logoutUrl = null;
             }

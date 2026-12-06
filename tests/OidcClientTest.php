@@ -60,6 +60,7 @@ putenv('ACCESS_OIDC_INTERNAL_BASE_URL=' . $base);
 putenv('ACCESS_OIDC_CLIENT_ID=access-web');
 putenv('ACCESS_OIDC_CLIENT_SECRET=test-secret');
 putenv('ACCESS_OIDC_REDIRECT_URI=http://127.0.0.1/callback');
+putenv('ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI=http://127.0.0.1/');
 putenv('ACCESS_WEB_OIDC_ENABLED=true');
 
 $environment = getenv();
@@ -94,6 +95,20 @@ try {
     }
     checkOidc($ready, 'Test provider did not start');
     $client = new OidcClient();
+    $logoutUrl = $client->logoutUrl('test-id-token');
+    parse_str((string) parse_url($logoutUrl, PHP_URL_QUERY), $logoutParameters);
+    checkOidc($client->isTrustedLogoutUrl($logoutUrl) &&
+        ($logoutParameters['post_logout_redirect_uri'] ?? null) === 'http://127.0.0.1/' &&
+        ($logoutParameters['client_id'] ?? null) === 'access-web', 'Logout URL or registered return URI is invalid');
+    foreach (['https://evil.example/logout', $base . '.evil.example/protocol/openid-connect/logout?x=1',
+        $base . '/protocol/openid-connect/auth?x=1', $logoutUrl . "\r\nX-Test: injected"] as $untrustedUrl) {
+        checkOidc(!$client->isTrustedLogoutUrl($untrustedUrl), 'Untrusted logout URL accepted');
+    }
+    putenv('ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI=https://evil.example/');
+    rejectsOidc(fn () => new OidcClient(), 'Cross-origin post-logout URI accepted');
+    putenv('ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI');
+    rejectsOidc(fn () => new OidcClient(), 'Missing post-logout URI accepted');
+    putenv('ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI=http://127.0.0.1/');
 
     $fixture['authorization'] = ['id_token' => signedToken($claims, $key),
         'access_token' => 'first-access', 'expires_in' => 3600];
