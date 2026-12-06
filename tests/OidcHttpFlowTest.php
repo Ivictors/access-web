@@ -42,6 +42,7 @@ $environment['ACCESS_OIDC_INTERNAL_BASE_URL'] = 'http://127.0.0.1:8180/realms/te
 $environment['ACCESS_OIDC_CLIENT_ID'] = 'access-web';
 $environment['ACCESS_OIDC_CLIENT_SECRET'] = '';
 $environment['ACCESS_OIDC_REDIRECT_URI'] = 'http://' . $address . '/?oidc_callback=1';
+$environment['ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI'] = 'http://' . $address . '/';
 $process = proc_open([PHP_BINARY, '-S', $address, '-t', __DIR__ . '/../public'],
     [0 => ['pipe', 'r'], 1 => ['file', $directory . '/server.log', 'w'],
         2 => ['file', $directory . '/server.err', 'w']], $pipes, null, $environment);
@@ -71,12 +72,43 @@ try {
     $_SESSION['oidc_verifier'] = 'expected-verifier';
     session_write_close();
     [$status, $response] = httpRequest($url . '?oidc_callback=1&state=expected-state&error=access_denied', $sessionId);
-    checkHttp($status === 400 && str_contains($response, 'Login cancelado no provedor'),
+    checkHttp($status === 400 && str_contains($response, 'Login cancelado no provedor') &&
+        !str_contains($response, 'Acesso administrativo') && str_contains($response, 'Voltar ao início'),
         'Provider cancellation was not reported');
 
     session_id($sessionId);
     session_start();
     checkHttp(!isset($_SESSION['oidc_state']), 'Callback state was not consumed');
+    $_SESSION['oidc_state'] = 'expected-state';
+    $_SESSION['oidc_nonce'] = 'expected-nonce';
+    $_SESSION['oidc_verifier'] = 'expected-verifier';
+    session_write_close();
+    [$status, $response] = httpRequest($url . '?oidc_callback=1&state=wrong-state&code=code', $sessionId);
+    checkHttp($status === 400 && str_contains($response, 'Resposta de login') &&
+        !str_contains($response, 'Acesso administrativo'), 'Invalid state rendered the login page');
+
+    session_id($sessionId);
+    session_start();
+    $_SESSION['oidc_state'] = 'expected-state';
+    $_SESSION['oidc_nonce'] = 'expected-nonce';
+    $_SESSION['oidc_verifier'] = 'expected-verifier';
+    session_write_close();
+    [$status, $response] = httpRequest($url . '?oidc_callback=1&state=expected-state', $sessionId);
+    checkHttp($status === 400 && str_contains($response, 'Resposta de login') &&
+        !str_contains($response, 'Acesso administrativo'), 'Missing code rendered the login page');
+
+    session_id($sessionId);
+    session_start();
+    $_SESSION['oidc_state'] = 'expected-state';
+    $_SESSION['oidc_nonce'] = 'expected-nonce';
+    $_SESSION['oidc_verifier'] = 'expected-verifier';
+    session_write_close();
+    [$status, $response] = httpRequest($url . '?oidc_callback=1&state=expected-state&code=code', $sessionId);
+    checkHttp($status === 503 && str_contains($response, 'Não foi possível concluir o login') &&
+        !str_contains($response, 'Acesso administrativo'), 'Failed completion rendered the login page');
+
+    session_id($sessionId);
+    session_start();
     $_SESSION['authenticated'] = true;
     $_SESSION['last_activity'] = time();
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

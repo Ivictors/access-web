@@ -2,6 +2,8 @@
 
 ## Login OIDC opcional
 
+Configure também `ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI`. Use a mesma origem de `ACCESS_OIDC_REDIRECT_URI` e um endereço exatamente cadastrado nas Valid Post Logout Redirect URIs do client `access-web` no Keycloak. No ambiente local, o valor é `http://localhost:8000/`.
+
 Com `ACCESS_WEB_OIDC_ENABLED=true`, a página usa o Keycloak pelo fluxo Authorization Code com PKCE S256. Configure `ACCESS_OIDC_PUBLIC_BASE_URL`, `ACCESS_OIDC_INTERNAL_BASE_URL`, `ACCESS_OIDC_CLIENT_ID`, `ACCESS_OIDC_CLIENT_SECRET` e `ACCESS_OIDC_REDIRECT_URI`; o `access-infra/compose.oidc.yaml` fornece os valores locais. O navegador é redirecionado ao endereço público do Keycloak, enquanto o PHP troca o código e consulta o usuário pelo endereço interno. A web valida a assinatura do ID token com as chaves do realm, mantidas em cache por até cinco minutos e atualizadas quando um `kid` desconhecido aparece. O token de acesso fica apenas na sessão PHP e é enviado ao gateway. A web renova o token quando necessário, se o provedor tiver enviado um `refresh_token`. O logout encerra a sessão PHP e, quando a configuração OIDC está disponível, a sessão SSO no Keycloak.
 
 Sem essa opção, o login por senha e o token administrativo compartilhado continuam disponíveis para os testes existentes. No modo OIDC, `ACCESS_WEB_PASSWORD_HASH` e `ACCESS_GATEWAY_ADMIN_TOKEN` não são usados pela web.

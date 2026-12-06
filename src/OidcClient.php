@@ -8,6 +8,7 @@ final class OidcClient
     private string $clientId;
     private string $clientSecret;
     private string $redirectUri;
+    private string $postLogoutRedirectUri;
 
     public function __construct()
     {
@@ -16,11 +17,28 @@ final class OidcClient
         $this->clientId = getenv('ACCESS_OIDC_CLIENT_ID') ?: '';
         $this->clientSecret = getenv('ACCESS_OIDC_CLIENT_SECRET') ?: '';
         $this->redirectUri = getenv('ACCESS_OIDC_REDIRECT_URI') ?: '';
+        $this->postLogoutRedirectUri = getenv('ACCESS_OIDC_POST_LOGOUT_REDIRECT_URI') ?: '';
         if ($this->clientId === '' || $this->clientSecret === '' ||
             $this->redirectUri === '' || !$this->validOrigin($this->publicBase) ||
-            !$this->validOrigin($this->internalBase)) {
+            !$this->validOrigin($this->internalBase) ||
+            !$this->validPostLogoutRedirectUri()) {
             throw new RuntimeException('Configuração OIDC indisponível.');
         }
+    }
+
+    private function validPostLogoutRedirectUri(): bool
+    {
+        $redirect = parse_url($this->redirectUri);
+        $logout = parse_url($this->postLogoutRedirectUri);
+        return is_array($redirect) && is_array($logout) &&
+            in_array($logout['scheme'] ?? '', ['http', 'https'], true) &&
+            ($logout['scheme'] ?? null) === ($redirect['scheme'] ?? null) &&
+            ($logout['host'] ?? null) === ($redirect['host'] ?? null) &&
+            ($logout['port'] ?? null) === ($redirect['port'] ?? null) &&
+            isset($logout['path']) && str_starts_with($logout['path'], '/') &&
+            !isset($logout['user']) && !isset($logout['pass']) &&
+            !isset($logout['query']) && !isset($logout['fragment']) &&
+            preg_match('/[\x00-\x1F\x7F]/', $this->postLogoutRedirectUri) !== 1;
     }
 
     private function validOrigin(string $value): bool
@@ -84,8 +102,24 @@ final class OidcClient
         return $this->publicBase . '/protocol/openid-connect/logout?' . http_build_query([
             'id_token_hint' => $idToken,
             'client_id' => $this->clientId,
-            'post_logout_redirect_uri' => preg_replace('/\?.*$/', '', $this->redirectUri),
+            'post_logout_redirect_uri' => $this->postLogoutRedirectUri,
         ]);
+    }
+
+    public function isTrustedLogoutUrl(string $url): bool
+    {
+        if (preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
+            return false;
+        }
+        $expected = parse_url($this->publicBase);
+        $actual = parse_url($url);
+        return is_array($expected) && is_array($actual) &&
+            ($actual['scheme'] ?? null) === ($expected['scheme'] ?? null) &&
+            ($actual['host'] ?? null) === ($expected['host'] ?? null) &&
+            ($actual['port'] ?? null) === ($expected['port'] ?? null) &&
+            ($actual['path'] ?? null) === ($expected['path'] . '/protocol/openid-connect/logout') &&
+            !isset($actual['user']) && !isset($actual['pass']) &&
+            !isset($actual['fragment']) && isset($actual['query']);
     }
 
     private function verifiedClaims(string $token): ?array
